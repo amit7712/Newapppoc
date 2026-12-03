@@ -461,7 +461,7 @@ export default function App() {
       <Container className="learn-container" maxWidth="sm" sx={{ pb: 6 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
           <Typography fontWeight={900}>Letter {current.upper}</Typography>
-          <Chip size="small" label={settings.order === "random" ? "Random" : "A → Z"} />
+          <Chip size="small" label={settings.order === "random" ? "Random" : `${cards[settings.startIndex]?.upper || "A"} → ${cards[settings.endIndex]?.upper || "Z"}`} />
         </Stack>
         <LinearProgress value={Math.min(progress, 100)} variant="determinate"
           sx={{ height: 10, borderRadius: 10, mb: 2 }} />
