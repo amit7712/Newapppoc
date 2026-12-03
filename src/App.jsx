@@ -933,7 +933,9 @@ function HindiVarnamala({ onBack, settings, setSettings }) {
               {HINDI_VARNAMALA[Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.startIndex))]?.[0] || "अ"} से {HINDI_VARNAMALA[Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.endIndex))]?.[0] || "ज्ञ"} तक • {Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.endIndex)) - Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.startIndex)) + 1} वर्ण • {visited.size}/{HINDI_VARNAMALA.length}
             </Typography>
           </Box>
-          <Chip size="small" label={settings.order === "random" ? "Mixed" : "Series"} />
+          <Chip size="small" label={settings.order === "random"
+            ? "Mixed"
+            : \`\${HINDI_VARNAMALA[Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.startIndex))]?.[0] || "अ"} → \${HINDI_VARNAMALA[Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.endIndex))]?.[0] || "ज्ञ"}\`} />
         </Stack>
 
         <LinearProgress
