@@ -516,7 +516,14 @@ export default function App() {
           </Stack>
         </Paper>
       </Container>
-      <Settings open={settingsOpen} close={() => setSettingsOpen(false)} settings={settings} setSettings={setSettings} />
+      <Settings
+        open={settingsOpen}
+        close={() => setSettingsOpen(false)}
+        settings={settings}
+        setSettings={setSettings}
+        items={cards.map(card => card.upper)}
+        rangeLabel="Alphabet Range"
+      />
     </Box>
   );
 }
