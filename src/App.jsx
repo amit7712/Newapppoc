@@ -26,7 +26,7 @@ import { alphabet, PHONICS_SOUNDS } from "./alphabet.js";
 import { AlphabetMatchingGame, AlphabetPictureMatchingGame } from "./MatchingGames.jsx";
 import PracticeSheets from "./PracticeSheets.jsx";
 
-const defaults = { repeat: false, order: "random", autoVoice: false, speed: 0.7 };
+const defaults = { repeat: false, order: "random", autoVoice: false, speed: 0.7, startIndex: 0, endIndex: 25 };
 const defaultProfile = { name: "Little Learner", level: "LKG", avatar: "🦊", visited: [] };
 const allowedLevels = new Set(["LKG", "UKG", "Class 1"]);
 const allowedAvatars = new Set(["🦊","🐼","🐯","🐰","🐸","🦁"]);
@@ -97,11 +97,18 @@ const loadProfile = () => {
 const loadSettings = () => {
   try {
     const raw = JSON.parse(localStorage.getItem("af-settings") || "{}");
+    let startIndex = Number.isInteger(raw.startIndex) ? raw.startIndex : defaults.startIndex;
+    let endIndex = Number.isInteger(raw.endIndex) ? raw.endIndex : defaults.endIndex;
+    startIndex = Math.max(0, Math.min(25, startIndex));
+    endIndex = Math.max(0, Math.min(25, endIndex));
+    if (startIndex > endIndex) endIndex = startIndex;
     return {
       repeat: raw.repeat === true,
       order: raw.order === "series" ? "series" : "random",
       autoVoice: raw.autoVoice === true,
-      speed: Number.isFinite(Number(raw.speed)) ? Math.min(1.1, Math.max(.4, Number(raw.speed))) : defaults.speed
+      speed: Number.isFinite(Number(raw.speed)) ? Math.min(1.1, Math.max(.4, Number(raw.speed))) : defaults.speed,
+      startIndex,
+      endIndex
     };
   } catch { return defaults; }
 };
@@ -245,11 +252,15 @@ export default function App() {
   };
 
   const pickNextIndex = () => {
-    if (settings.order === "series") return (index + 1) % cards.length;
+    const start = Math.max(0, Math.min(cards.length - 1, settings.startIndex));
+    const end = Math.max(start, Math.min(cards.length - 1, settings.endIndex));
+    if (settings.order === "series") {
+      return index >= end ? start : Math.max(start, index + 1);
+    }
 
-    let pool = cards.map((_, i) => i).filter(i => !used.has(i) && i !== index);
+    let pool = cards.map((_, i) => i).filter(i => i >= start && i <= end && !used.has(i) && i !== index);
     if (!pool.length) {
-      pool = cards.map((_, i) => i).filter(i => i !== index);
+      pool = cards.map((_, i) => i).filter(i => i >= start && i <= end && i !== index);
       setUsed(new Set([index]));
     }
     return pool[Math.floor(Math.random() * pool.length)];
@@ -290,9 +301,11 @@ export default function App() {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVisited(new Set());
 
+    const rangeStart = Math.max(0, Math.min(cards.length - 1, settings.startIndex));
+    const rangeEnd = Math.max(rangeStart, Math.min(cards.length - 1, settings.endIndex));
     const firstIndex = settings.order === "random"
-      ? Math.floor(Math.random() * cards.length)
-      : 0;
+      ? rangeStart + Math.floor(Math.random() * (rangeEnd - rangeStart + 1))
+      : rangeStart;
 
     // In Repeat OFF mode, the first displayed alphabet belongs to the cycle.
     setUsed(settings.repeat ? new Set() : new Set([firstIndex]));
@@ -424,7 +437,14 @@ export default function App() {
           profile={profile}
           setProfile={setProfile}
         />
-        <Settings open={settingsOpen} close={() => setSettingsOpen(false)} settings={settings} setSettings={setSettings} />
+        <Settings
+          open={settingsOpen}
+          close={() => setSettingsOpen(false)}
+          settings={settings}
+          setSettings={setSettings}
+          items={cards.map(card => card.upper)}
+          rangeLabel="Alphabet Range"
+        />
       </Box>
     );
   }
@@ -720,7 +740,18 @@ function Sound({ label, disabled, fn }) {
   );
 }
 
-function Settings({ open, close, settings, setSettings }) {
+function Settings({ open, close, settings, setSettings, items = [], rangeLabel = "Letter Range" }) {
+  const safeStart = Math.max(0, Math.min(items.length - 1, Number.isInteger(settings.startIndex) ? settings.startIndex : 0));
+  const safeEnd = Math.max(safeStart, Math.min(items.length - 1, Number.isInteger(settings.endIndex) ? settings.endIndex : Math.max(0, items.length - 1)));
+  const updateStart = value => setSettings(x => ({
+    ...x,
+    startIndex: Math.min(value, Number.isInteger(x.endIndex) ? x.endIndex : value)
+  }));
+  const updateEnd = value => setSettings(x => ({
+    ...x,
+    endIndex: Math.max(value, Number.isInteger(x.startIndex) ? x.startIndex : value)
+  }));
+
   return (
     <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
       <DialogTitle fontWeight={950}>
@@ -732,10 +763,23 @@ function Settings({ open, close, settings, setSettings }) {
           control={<Switch checked={settings.repeat} onChange={e => setSettings(x => ({ ...x, repeat: e.target.checked }))} />}
           label="Repeat Alphabets"
         />
+        <Typography mt={2} fontWeight={900}>{rangeLabel}</Typography>
+        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+          <Select fullWidth value={safeStart} onChange={e => updateStart(Number(e.target.value))}>
+            {items.map((item, i) => <MenuItem key={item + i} value={i}>{item}</MenuItem>)}
+          </Select>
+          <Typography sx={{ alignSelf: "center", fontWeight: 950 }}>→</Typography>
+          <Select fullWidth value={safeEnd} onChange={e => updateEnd(Number(e.target.value))}>
+            {items.map((item, i) => <MenuItem key={item + i} value={i}>{item}</MenuItem>)}
+          </Select>
+        </Stack>
+        <Typography variant="caption" color="text.secondary">
+          {items[safeStart]} → {items[safeEnd]} • {Math.max(0, safeEnd - safeStart + 1)} letters
+        </Typography>
         <Typography mt={2} fontWeight={900}>Learning Order</Typography>
         <Select fullWidth value={settings.order} onChange={e => setSettings(x => ({ ...x, order: e.target.value }))} sx={{ mt: 1 }}>
-          <MenuItem value="random">Random</MenuItem>
-          <MenuItem value="series">A → Z</MenuItem>
+          <MenuItem value="random">Random / Mixed</MenuItem>
+          <MenuItem value="series">Series</MenuItem>
         </Select>
         <FormControlLabel
           sx={{ mt: 1 }}
@@ -796,11 +840,11 @@ function HindiVarnamala({ onBack, settings, setSettings }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [visited, setVisited] = useState(() => new Set());
-  const [used, setUsed] = useState(() => new Set([0]));
+  const [used, setUsed] = useState(() => new Set([settings.startIndex]));
   const [nextAnimating, setNextAnimating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const current = HINDI_VARNAMALA[index];
+  const current = HINDI_VARNAMALA[Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, index))];
 
   const speakHindi = (text) => {
     if (!flipped || !("speechSynthesis" in window)) return;
@@ -814,11 +858,15 @@ function HindiVarnamala({ onBack, settings, setSettings }) {
   };
 
   const pickNextIndex = () => {
-    if (settings.order === "series") return (index + 1) % HINDI_VARNAMALA.length;
+    const start = Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.startIndex));
+    const end = Math.max(start, Math.min(HINDI_VARNAMALA.length - 1, settings.endIndex));
+    if (settings.order === "series") {
+      return index >= end ? start : Math.max(start, index + 1);
+    }
 
-    let pool = HINDI_VARNAMALA.map((_, i) => i).filter(i => !used.has(i) && i !== index);
+    let pool = HINDI_VARNAMALA.map((_, i) => i).filter(i => i >= start && i <= end && !used.has(i) && i !== index);
     if (!pool.length) {
-      pool = HINDI_VARNAMALA.map((_, i) => i).filter(i => i !== index);
+      pool = HINDI_VARNAMALA.map((_, i) => i).filter(i => i >= start && i <= end && i !== index);
       setUsed(new Set([index]));
     }
     return pool[Math.floor(Math.random() * pool.length)];
@@ -928,7 +976,7 @@ function HindiVarnamala({ onBack, settings, setSettings }) {
           fullWidth
           variant="contained"
           onClick={goNext}
-          disabled={nextAnimating || (!settings.repeat && settings.order === "series" && index === HINDI_VARNAMALA.length - 1)}
+          disabled={nextAnimating || (!settings.repeat && settings.order === "series" && index === Math.max(0, Math.min(HINDI_VARNAMALA.length - 1, settings.endIndex)))}
           startIcon={settings.order === "random" ? <ShuffleIcon /> : <PlayArrowIcon />}
           sx={{ mt: 2, borderRadius: 4, py: 1.6, fontWeight: 950 }}
         >
@@ -953,6 +1001,8 @@ function HindiVarnamala({ onBack, settings, setSettings }) {
         close={() => setSettingsOpen(false)}
         settings={settings}
         setSettings={setSettings}
+        items={HINDI_VARNAMALA.map(item => item[0])}
+        rangeLabel="वर्णमाला Range"
       />
     </Box>
   );
